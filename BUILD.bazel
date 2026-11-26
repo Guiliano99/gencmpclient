@@ -9,6 +9,7 @@ _SECUTILS_INCLUDES = _SECUTILS + "/include"
 _SECUTILS_CONFIG = _SECUTILS_INCLUDES + "/secutils/secutils_static_config.h"
 
 _COPTS = ["-std=gnu11"]
+_GENCMP_DEFINES = ["DEBUG_UNUSED", "PEDANTIC"]
 
 default_config_header(
     name = "secutils_config",
@@ -60,4 +61,36 @@ cc_test(
     srcs = ["test/bazel/secutils_smoke.c"],
     copts = _COPTS,
     deps = [":secutils"],
+)
+
+default_config_header(
+    name = "gencmp_config",
+    out = "include/genericCMPClient_config.h",
+    template = "include/genericCMPClient_config.h.in",
+    unset_macros = ["USE_LIBCMP"],
+)
+
+cc_library(
+    name = "gencmp",
+    srcs = ["src/credential_loading.c", "src/genericCMPClient.c"],
+    hdrs = [
+        ":gencmp_config",
+        "include/credential_loading.h",
+        "include/genericCMPClient.h",
+        "include/genericCMPClient_util.h",
+    ],
+    copts = _COPTS,
+    includes = ["include"],
+    linkstatic = True,
+    local_defines = _GENCMP_DEFINES,
+    visibility = ["//visibility:public"],
+    deps = [":secutils", "//bazel:openssl"],
+)
+
+cc_test(
+    name = "gencmp_smoke",
+    size = "small",
+    srcs = ["test/bazel/gencmp_smoke.c"],
+    copts = _COPTS,
+    deps = [":gencmp"],
 )
