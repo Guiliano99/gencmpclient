@@ -1,1 +1,63 @@
 # Native Bazel targets for gencmpclient.
+
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//bazel:config_header.bzl", "default_config_header")
+
+_SECUTILS = "libsecutils/src/libsecutils"
+_SECUTILS_INCLUDES = _SECUTILS + "/include"
+_SECUTILS_CONFIG = _SECUTILS_INCLUDES + "/secutils/secutils_static_config.h"
+
+_COPTS = ["-std=gnu11"]
+
+default_config_header(
+    name = "secutils_config",
+    out = _SECUTILS_CONFIG,
+    template = _SECUTILS_CONFIG + ".in",
+    unset_macros = ["SECUTILS_NO_TLS", "SECUTILS_USE_ICV", "SECUTILS_USE_UTA"],
+)
+
+cc_library(
+    name = "secutils",
+    srcs = [_SECUTILS + "/src/" + path for path in [
+        "certstatus/cdp_util.c",
+        "certstatus/certstatus.c",
+        "certstatus/crl_mgmt.c",
+        "certstatus/crls.c",
+        "certstatus/ocsp.c",
+        "config/config.c",
+        "config/config_update.c",
+        "config/opt.c",
+        "connections/conn.c",
+        "connections/http.c",
+        "connections/tls.c",
+        "credentials/cert.c",
+        "credentials/credentials.c",
+        "credentials/key.c",
+        "credentials/store.c",
+        "credentials/trusted.c",
+        "credentials/verify.c",
+        "crypto/crypto.c",
+        "storage/files.c",
+        "storage/files_dv.c",
+        "storage/files_icv.c",
+        "storage/uta_api.c",
+        "util/extensions.c",
+        "util/log.c",
+        "util/util.c",
+    ]],
+    hdrs = [":secutils_config"] + glob([_SECUTILS_INCLUDES + "/secutils/**/*.h"], allow_empty = False),
+    copts = _COPTS,
+    includes = [_SECUTILS_INCLUDES, _SECUTILS_INCLUDES + "/secutils"],
+    linkstatic = True,
+    local_defines = ["PEDANTIC"],
+    deps = ["//bazel:openssl"],
+)
+
+cc_test(
+    name = "secutils_smoke",
+    size = "small",
+    srcs = ["test/bazel/secutils_smoke.c"],
+    copts = _COPTS,
+    deps = [":secutils"],
+)
