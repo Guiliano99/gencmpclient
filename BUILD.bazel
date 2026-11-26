@@ -1,7 +1,9 @@
 # Native Bazel targets for gencmpclient.
 
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//bazel:config_header.bzl", "default_config_header")
 
 _SECUTILS = "libsecutils/src/libsecutils"
@@ -93,4 +95,20 @@ cc_test(
     srcs = ["test/bazel/gencmp_smoke.c"],
     copts = _COPTS,
     deps = [":gencmp"],
+)
+
+cc_binary(
+    name = "cmpClient",
+    srcs = ["src/cmpClient.c"],
+    copts = _COPTS,
+    local_defines = _GENCMP_DEFINES,
+    deps = [":gencmp", ":secutils", "//bazel:openssl"],
+)
+
+sh_test(
+    name = "cmpclient_help",
+    size = "small",
+    srcs = ["test/bazel/cmpclient_help.sh"],
+    args = ["$(rootpath :cmpClient)"],
+    data = [":cmpClient"],
 )
