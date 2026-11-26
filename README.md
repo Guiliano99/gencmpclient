@@ -508,6 +508,26 @@ and contains `#define USE_LIBCMP` although the environment variable `USE_LIBCMP`
 is not set.
 In such situations, `make clean`  (or `make -f Makefile_v1 clean`) helps to reset it to a consistent state.
 
+### Building with Bazel (Debian Linux)
+
+This build supports Debian x86-64 with GCC and system OpenSSL 3.5.x
+(development package `libssl-dev`, with CMP and TLS enabled). Install
+Bazelisk and make it available as `bazelisk` on your PATH; `.bazelversion`
+pins Bazel. From the repository root:
+
+```sh
+git submodule update --init libsecutils
+bazelisk build -c opt //:gencmp //:cmpClient
+bazelisk run -c opt //:cmpClient -- -help
+bazelisk test -c opt //...
+```
+
+Other Bazel C targets can depend on `//:gencmp`. The build produces a
+static `libgencmp.a` and `cmpClient` under `bazel-bin/`; OpenSSL is linked
+from the local system SDK. Do not share a remote cache across different
+system SDKs. Use CMake or Make for installation, packages, shared
+libraries, and configurations outside this build's scope.
+
 ### Building on Windows
 
 When using CMake, `libgencmp` can be built natively under Windows.
