@@ -1,0 +1,91 @@
+# GitHub Actions for genCMPClient
+# SPDX-License-Identifier: Apache-2.0
+name: Debian release provenance
+run-name: Debian release ${{ github.ref_name }}
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+concurrency:
+  group: debian-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.deleted == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
+      - name: Check the tag and fetch the pinned build dependency
+        working-directory: source
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?(-[a-zA-Z0-9][a-zA-Z0-9.-]*)?$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version=${GITHUB_REF_NAME#v}
+          test "${version%%-*}" = "$(dpkg-parsechangelog --show-field Version)"
+          git submodule update --init -- libsecutils
+      - name: Install Ubuntu packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake debhelper devscripts doxygen fakeroot graphviz libpod-markdown-perl libssl-dev lintian patch perl pkg-config
+      - name: Build and test Debian packages
+        working-directory: source
+        shell: bash
+        run: |
+          bash .github/scripts/build-release-debs.sh "$GITHUB_WORKSPACE/dist"
+          bash test/packaging/smoke-release-debs.sh "$GITHUB_WORKSPACE/dist"
+      - name: Attest the five package files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.deb
+      - name: Transfer the attested files to the publish job
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-debs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      attestations: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: dist
+      - name: Verify transferred bytes and publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*.deb)
+          test "${#files[@]}" -eq 5
+          for deb in "${files[@]}"; do
+            gh attestation verify "$deb" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" \
+              --deny-self-hosted-runners --predicate-type https://slsa.dev/provenance/v1
+          done
+          extra=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then extra=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --notes-from-tag "${extra[@]}" "${files[@]}"

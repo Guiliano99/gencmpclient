@@ -1,0 +1,35 @@
+Install and package the generated public config header required by secutils/basic.h.
+Apply this only to the exported libsecutils source used for the companion packages.
+
+--- a/src/libsecutils/include/secutils/CMakeLists.txt
++++ b/src/libsecutils/include/secutils/CMakeLists.txt
+@@ -27,13 +27,13 @@
+ if(SECURITY_UTILITIES_NO_TLS)
+     set(SECUTILS_NO_TLS ON)
+ endif()
+-
++
+ configure_file(secutils_static_config.h.in ${CMAKE_CURRENT_BINARY_DIR}/secutils_static_config.h)
+-# install(
+-#     FILES ${CMAKE_CURRENT_BINARY_DIR}/secutils_static_config.h
+-#     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/secutils
+-# )
++install(
++    FILES ${CMAKE_CURRENT_BINARY_DIR}/secutils_static_config.h
++    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/secutils
++)
+-
++
+ target_include_directories(security-utilities_library PUBLIC
+     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
+ )
+--- a/debian/libsecutils-dev.install
++++ b/debian/libsecutils-dev.install
+@@ -6,6 +6,7 @@
+ src/libsecutils/include/secutils/crypto/*.h      /usr/include/secutils/crypto
+ src/libsecutils/include/secutils/storage/*.h     /usr/include/secutils/storage
+ src/libsecutils/include/secutils/util/*.h        /usr/include/secutils/util
++usr/include/secutils/secutils_static_config.h
+ usr/lib/*/libsecutils.so
+ usr/*/*/pkgconfig/security-utilities.pc
+ doc/html                         /usr/share/doc/libsecutils-dev

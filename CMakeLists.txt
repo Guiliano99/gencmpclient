@@ -16,7 +16,7 @@ message(STATUS "generic CMP client version " ${GENCMPCLIENT_VERSION})
 set(PROJECT_VERSION ${GENCMPCLIENT_VERSION})
 set(CMAKE_PROJECT_DESCRIPTION "Generic CMP client library with high-level API based on OpenSSL")
 set(CMAKE_PROJECT_HOMEPAGE_URL "https://github.com/siemens/genCMPClient")
-set(pc_req_public "openssl, libsecutils")
+set(pc_req_public "openssl, security-utilities")
 set(pc_req_private "")
 
 # Option to build shared or static library (default: SHARED)

@@ -558,9 +558,11 @@ With that directory, artifacts are placed in the usual subdirectories:
 
 ## Building Debian packages (for use also with Ubuntu etc.)
 
+For Ubuntu 24.04 amd64 release packages, see [Verify release packages](doc/release-provenance.md).
+
 On Linux, this repository can build the following binary and source packages.
 
-* `libgencmp` - the shared library
+* `libgencmp2` - the shared library
 * `libgencmp-dev` - development headers and documentation
 * `cmpclient` - simple command-line application with its documentation
 * `libgencmp*Source.tar.gz` -- source tarball
@@ -590,10 +592,13 @@ and the following Debian packages are required:
 * `libcmp-dev` (if used)
 --->
 
-The Debian packages may be installed for instance as follows:
+The `Makefile_v1` packages require a matching `libsecutils2` (and
+`libsecutils-dev` for development). The [release build helper](.github/scripts/build-release-debs.sh)
+builds the complete set on Ubuntu 24.04 amd64. From a directory containing the
+matching, locally built `.deb` files, install the runtime packages as follows:
 
 ```bash
-sudo dpkg -i libgencmp*deb cmpclient_*.deb
+sudo apt-get install ./libsecutils2_*.deb ./libgencmp2_*.deb ./cmpclient_*.deb
 ```
 
 ## Using the CLI-based demo client
