@@ -1,10 +1,22 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
+config_setting(
+    name = "source_openssl",
+    define_values = {"gencmp_openssl": "source"},
+)
+
 cc_library(
     name = "openssl",
-    linkopts = ["-lssl", "-lcrypto"],
+    linkopts = select({
+        ":source_openssl": [],
+        "//conditions:default": ["-lssl", "-lcrypto"],
+    }),
     visibility = ["//:__pkg__"],
+    deps = select({
+        ":source_openssl": ["@openssl_sdk//:openssl"],
+        "//conditions:default": [],
+    }),
 )
 
 cc_test(

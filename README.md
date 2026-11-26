@@ -528,6 +528,27 @@ from the local system SDK. Do not share a remote cache across different
 system SDKs. Use CMake or Make for installation, packages, shared
 libraries, and configurations outside this build's scope.
 
+### Building the distroless container (Linux x86-64)
+
+From the repository root, with Docker and Buildx:
+
+```sh
+docker buildx build --platform linux/amd64 --load -f Dockerfile.distroless -t gencmpclient:distroless .
+docker run --rm --network none --read-only gencmpclient:distroless -help
+```
+
+The Debian builder verifies pinned downloads, compiles OpenSSL 4.1.0 and
+libsecutils v2.3 from source, and runs the Bazel smoke tests. No submodule
+checkout or system OpenSSL development package is needed for this build.
+OpenSSL and libsecutils are linked into `cmpClient`; the final image uses
+Debian 13 distroless for glibc and CA certificates and runs as UID/GID 65532.
+There is no shell, package manager, demo configuration, or private key in
+the image. The image does not provide external OpenSSL provider modules.
+
+For an enrollment, pass `-config ''` to use CLI options only, or mount a
+configuration explicitly. Mount credentials read-only and choose an output
+directory writable by UID 65532. Omit `--network none` for a real CMP server.
+
 ### Building on Windows
 
 When using CMake, `libgencmp` can be built natively under Windows.
