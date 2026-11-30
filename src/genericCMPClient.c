@@ -72,7 +72,7 @@ CMP_err CMPclient_init(OPTIONAL const char *name, OPTIONAL LOG_cb_t log_fn)
 {
     if (name != NULL || log_fn != NULL) {
         LOG_set_name(name != NULL ? name : CMPCLIENT_MODULE_NAME);
-        LOG_init((LOG_cb_t)log_fn); /* assumes that severity in SecUtils is same as in CMPforOpenSSL */
+        LOG_init(log_fn);
         LOG_set_verbosity(LOG_INFO);
     }
     if (name == NULL)
@@ -146,6 +146,12 @@ static int certConf_caPubs_cb(OSSL_CMP_CTX *ctx, X509 *cert, int fail_info, cons
     return ret;
 }
 
+static int ossl_cmp_log_console_cb(const char *func, const char *file, int line,
+                                   OSSL_CMP_severity level, const char *msg)
+{
+    return LOG_console(func, file, line, (severity)level, msg) ? 1 : 0;
+}
+
 CMP_err CMPclient_prepare(OSSL_CMP_CTX **pctx,
                           OSSL_LIB_CTX *libctx, const char *propq,
                           OPTIONAL LOG_cb_t log_fn,
@@ -165,12 +171,14 @@ CMP_err CMPclient_prepare(OSSL_CMP_CTX **pctx,
 
     if (pctx == NULL)
         return CMP_R_NULL_ARGUMENT;
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-function-type"
     if ((ctx = OSSL_CMP_CTX_new(libctx, propq)) == NULL ||
         !OSSL_CMP_CTX_set_log_cb(ctx, log_fn != NULL ?
                                  (OSSL_CMP_log_cb_t)log_fn :
-                                 /* difference is in 'int' vs. 'bool' and additional TRACE value */
-                                 (OSSL_CMP_log_cb_t)LOG_console))
+                                 &ossl_cmp_log_console_cb))
         goto err; /* TODO make sure that proper error code it set by OSSL_CMP_CTX_set_log_cb() */
+#pragma GCC diagnostic pop
     if (cmp_truststore != NULL
         && (!X509_STORE_up_ref(cmp_truststore) ||
             !OSSL_CMP_CTX_set0_trustedStore(ctx, cmp_truststore)))
@@ -564,31 +572,12 @@ CMP_err CMPclient_setup_HTTP(OSSL_CMP_CTX *ctx, const char *server, const char *
 }
 
 #if OPENSSL_3_3_FEATURES
-static int ossl_cmp_sk_ASN1_UTF8STRING_push_str(STACK_OF(ASN1_UTF8STRING) *sk,
-                                                const char *text, size_t len)
-{
-    ASN1_UTF8STRING *utf8string;
-
-    /* text == NULL with len == 0 is the canonical empty string and is valid */
-    if (sk == NULL || (text == NULL && len != 0)) {
-        ERR_raise(ERR_LIB_CMP, CMP_R_NULL_ARGUMENT);
-        return 0;
-    }
-    if ((utf8string = ASN1_UTF8STRING_new()) == NULL)
-        return 0;
-    if (!ASN1_STRING_set1_data(utf8string, (const uint8_t *)text, len))
-        goto err;
-    if (!sk_ASN1_UTF8STRING_push(sk, utf8string))
-        goto err;
-    return 1;
-
- err:
-    ASN1_UTF8STRING_free(utf8string);
-    return 0;
-}
-
 CMP_err CMPclient_add_certProfile(CMP_CTX *ctx, OPTIONAL const char *name)
 {
+    OSSL_CMP_ITAV *itav = NULL;
+    STACK_OF(ASN1_UTF8STRING) *sk = NULL;
+    ASN1_UTF8STRING *utf8string;
+
     if (ctx == NULL) {
         LOG(FL_ERR, "No ctx parameter given");
         return CMP_R_INVALID_CONTEXT;
@@ -598,16 +587,18 @@ CMP_err CMPclient_add_certProfile(CMP_CTX *ctx, OPTIONAL const char *name)
         if (!OSSL_CMP_CTX_reset_geninfo_ITAVs(ctx))
             goto err;
     } else {
-        OSSL_CMP_ITAV *itav = NULL;
-        STACK_OF(ASN1_UTF8STRING) *sk = sk_ASN1_UTF8STRING_new_reserve(NULL, 1);
-
-        if (sk == NULL)
+        if ((sk = sk_ASN1_UTF8STRING_new_reserve(NULL, 1)) == NULL)
             goto err;
-        if (!ossl_cmp_sk_ASN1_UTF8STRING_push_str(sk, name, strlen(name))
-                || (itav = OSSL_CMP_ITAV_new0_certProfile(sk)) == NULL) {
-            sk_ASN1_UTF8STRING_pop_free(sk, ASN1_UTF8STRING_free);
+        if ((utf8string = ASN1_UTF8STRING_new()) == NULL)
+            goto err;
+        if (!ASN1_STRING_set1_data(utf8string, (const uint8_t *)name, strlen(name))) {
+            ASN1_STRING_free(utf8string);
             goto err;
         }
+        /* Due to sk_ASN1_UTF8STRING_new_reserve(NULL, 1), this surely succeeds: */
+        (void)sk_ASN1_UTF8STRING_push(sk, utf8string);
+        if ((itav = OSSL_CMP_ITAV_new0_certProfile(sk)) == NULL)
+            goto err;
         if (!OSSL_CMP_CTX_push0_geninfo_ITAV(ctx, itav)) {
             OSSL_CMP_ITAV_free(itav);
             goto err;
@@ -617,6 +608,7 @@ CMP_err CMPclient_add_certProfile(CMP_CTX *ctx, OPTIONAL const char *name)
     return CMP_OK;
 
  err:
+    sk_ASN1_UTF8STRING_pop_free(sk, ASN1_UTF8STRING_free);
     return CMPOSSL_error();
 }
 #endif /* OPENSSL_3_3_FEATURES */
