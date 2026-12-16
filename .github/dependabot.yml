@@ -1,0 +1,26 @@
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 4
+
+    # Custom labels override Dependabot's defaults. Create both labels in GitHub first.
+    labels:
+      - "dependencies"
+      - "github-actions"
+
+    # Optional: set assignees to a list of individual usernames with repository access.
+
+    groups:
+      slsa-and-sigstore:
+        patterns:
+          - "slsa-framework/*"
+          - "sigstore/*"
+      action-tooling:
+        patterns:
+          - "actions/*"
+          - "anchore/*"
